@@ -329,59 +329,158 @@ ggsave("outputs/exploratory/areaxyield.png", plot = get_last_plot(), width = 30,
 library(igraph) # network graph
 library(networkD3) # interactive network
 library(vegan) # make cep.names
+library(ggpubr) # Function ggarrange for several plots on same file
 
 ## Raw data
-pestxcrop <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-pestcropassociation.xlsx")
-treatmentxpest <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-treatmentpestassociation.xlsx")
+pestxcrop <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-treatmentpestassociation.xlsx")
 
-## Data curation
-pestxcrop <- as.data.frame(na.omit(pestxcrop))
-treatmentxpest <- as.data.frame(na.omit(treatmentxpest))
+## Variables
+head(pestxcrop)
 
-## Dataset pest x crop
+## Risk as numerical factor
+
+### Risk categories
+unique(pestxcrop$risk)
+
+### New risk class variable
 pestxcrop <- pestxcrop |> 
-  count(crop, pest) |> 
+  mutate(risk = replace_na(risk, "not specified")) |> 
+  mutate(riskClass = ifelse(
+    risk == "low", 3, ifelse(
+      risk == "low to moderate", 4, ifelse(
+        risk == "moderate", 5, ifelse(
+          risk == "moderate to high", 6, ifelse(
+            risk == "high", 7, ifelse(
+              risk == "quarantine", 1, 2
+            )
+          )
+        )
+      )
+    )
+  ))
+
+## New crop type variable
+### List crop types
+unique(pestxcrop$host) # oilseed should be oilseed rape
+pestxcrop <- pestxcrop |> 
+  mutate(host = dplyr::recode(host, "oilseed" = "oilseed rape")) |> 
+  mutate(cropType = ifelse(
+    host == "grass" | host == "clover", "forage", ifelse(
+      host == "pea" | host == "field bean", "pulses", ifelse(
+        host == "oilseed rape" | host == "linseed", "oilseed", ifelse(
+          host == "wheat" | host == "rye" | host == "triticale" | host == "barley" | host == "oat" | host == "corn", "cereals", host
+        )
+      )
+    )
+  ))
+
+### Check dupes
+get_dupes(pestxcrop)
+pestxcrop <- pestxcrop |> 
+  distinct()
+
+##  Pest-cereal network matrix
+
+### Fungixcereals Nodes table
+fungixcereals_links <- pestxcrop |> 
+  filter(pestType == "fungi" & cropType == "cereals" & riskClass > 4)
+fungixcereals_links <- subset(fungixcereals_links, select = c(pest, host))
+fungixcereals_links <- fungixcereals_links |> 
+  distinct()
+
+### Fungixcereals Incidence matrix
+fungixcereals_matrix <- fungixcereals_links |>
+  count(host, pest) |>
   mutate_all(~replace_na(., 0))
-pestxcrop <- xtabs(n ~ pest + crop, data = pestxcrop)
+fungixcereals_matrix <- xtabs(n ~ pest + host, data = fungixcereals_matrix)
 
-## Pest crop network
-pestxcrop_network <- graph_from_biadjacency_matrix(pestxcrop)
-plot(pestxcrop_network, layout = layout.circle)
-
-## Dataset pest x treatment
-treatmentxpest <- treatmentxpest |>
-  mutate(pest = make.cepnames(pest)) |> 
-  count(pest, treatment) |> 
-  mutate_all(~replace_na(., 0))
-treatmentxpest <- xtabs(n ~ pest + treatment, data = treatmentxpest)
-
-## Pest treatment network
-treatmentxpest_network <- graph_from_biadjacency_matrix(treatmentxpest)
-
-## Pest treatment plot network
+### Fungixcereals crop network
+fungixcereals_network <- graph_from_biadjacency_matrix(fungixcereals_matrix)
 ### Node size according to number of links
-deg <- degree(treatmentxpest_network, mode = "all")
-V(treatmentxpest_network)$size <- deg*3
-### Node colour according to variable
-V(treatmentxpest_network)$
+deg <- degree(fungixcereals_network, mode = "all")
+V(fungixcereals_network)$size <- deg*2
 ### Plot
-plot(treatmentxpest_network, layout = layout.circle)
+# png("outputs/exploratory/fungixcereals_network.png", width = 15, height = 15, units = "cm", res = 300)
+plot(fungixcereals_network, layout = layout.circle, vertex.color = "lightblue")
+# dev.off()
 
-## Network customisation
+### Pestxcereals Nodes table
+pestxcereals_links <- pestxcrop |> 
+  filter(pestType != "fungi" & cropType == "cereals" & riskClass > 4)
+pestxcereals_links <- subset(pestxcereals_links, select = c(pest, host))
+pestxcereals_links <- pestxcereals_links |> 
+  distinct()
 
+### Insectxcereals Incidence matrix
+pestxcereals_matrix <- pestxcereals_links |>
+  count(host, pest) |>
+  mutate_all(~replace_na(., 0))
+pestxcereals_matrix <- xtabs(n ~ pest + host, data = pestxcereals_matrix)
 
-# ## Link dataset
-# links <- subset(pestxcrop, select = c(pest, crop, impact))
-# links <- links |> 
-# 
-# ## Node dataset
-# node <- subset(treatmentxpest, select = c(pest, pestType))
-# node <- node |> 
-#   distinct(pest, .keep_all = TRUE)
-# 
-# ## Pest crop network
-# pestcrop_network <- graph_from_data_frame(
-#   d = pestxcrop,
-#   vertices = node,
-#   directed = FALSE
-# )
+### Insectxcereals crop network
+pestxcereals_network <- graph_from_biadjacency_matrix(pestxcereals_matrix)
+### Node size according to number of links
+deg <- degree(pestxcereals_network, mode = "all")
+V(pestxcereals_network)$size <- deg*2
+### Plot
+pestxcereals_plot <- plot(pestxcereals_network, layout = layout.circle, vertex.color = "lightgreen")
+
+##  Pest-noncereals network matrix
+
+### Pestxnoncereals Nodes table
+pestxnoncereals_links <- pestxcrop |> 
+  filter(pestType != "fungi" & cropType != "cereals" & riskClass > 4)
+pestxnoncereals_links <- subset(pestxnoncereals_links, select = c(pest, host))
+pestxnoncereals_links <- pestxnoncereals_links |> 
+  distinct()
+
+### Pestxnoncereals Incidence matrix
+pestxnoncereal_matrix <- pestxnoncereals_links |>
+  count(host, pest) |>
+  mutate_all(~replace_na(., 0))
+pestxnoncereal_matrix <- xtabs(n ~ pest + host, data = pestxnoncereal_matrix)
+
+### Pestxnoncereals crop network
+pestxnoncereas_network <- graph_from_biadjacency_matrix(pestxnoncereal_matrix)
+### Node size according to number of links
+deg <- degree(pestxnoncereas_network, mode = "all")
+V(pestxnoncereas_network)$size <- deg*2
+### Plot
+# png("outputs/exploratory/pestxnoncereas_network.png", width = 15, height = 15, units = "cm", res = 300)
+plot(pestxnoncereas_network, layout = layout.circle, vertex.color = "lightgrey")
+# dev.off()
+
+### Fungixnoncereals Nodes table
+fungixnoncereal_links <- pestxcrop |> 
+  filter(pestType == "fungi" & cropType != "cereals" & riskClass > 4)
+fungixnoncereal_links <- subset(fungixnoncereal_links, select = c(pest, host))
+fungixnoncereal_links <- fungixnoncereal_links |> 
+  distinct()
+
+### Fungixnoncereals Incidence matrix
+fungixnoncereal_matrix <- fungixnoncereal_links |>
+  count(host, pest) |>
+  mutate_all(~replace_na(., 0))
+fungixnoncereal_matrix <- xtabs(n ~ pest + host, data = fungixnoncereal_matrix)
+
+### Fungixnoncereals crop network
+fungixnoncereal_network <- graph_from_biadjacency_matrix(fungixnoncereal_matrix)
+### Node size according to number of links
+deg <- degree(fungixnoncereal_network, mode = "all")
+V(fungixnoncereal_network)$size <- deg*2
+### Plot
+fungixnoncereal_plot <- plot(fungixnoncereal_network, layout = layout.circle, vertex.color = "lightpink")
+
+### Node size according to number of links
+#### Node colour according to variable
+# colrs <- c("lightgreen", "lightblue")
+# colfactor <- pestxcrop |>
+#   pivot_longer(
+#     cols = c(crop, pest),
+#     names_to = "factor",
+#     values_to = "species"
+#   )
+# V(treatmentxpest_network)$color <- c("lightgreen", "lightblue")
+# #### Plot
+# plot(pestxcrop_network, layout = layout.circle)
+
