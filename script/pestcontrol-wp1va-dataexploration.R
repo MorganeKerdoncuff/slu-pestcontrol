@@ -11,8 +11,10 @@
 ## Funding: Stiftelsen Lantbruksforskning
 ## Institution: Swedish University of Agricultural Sciences
 
-#### PACKAGES ####
 
+#### ECONOMIC RISKS ####
+
+## Packages
 library(tidyverse) # R language
 library(dplyr) # Formatting
 library(janitor) # Data cleaning
@@ -21,104 +23,81 @@ library(purrr) # Merge tables
 library(ggplot2) # Graphical representation
 library(forcats) # Plot reorder
 
-#### RAW DATA ####
-
-## County level
-yieldha_county <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-jordbruksverket-yieldhaxcountyxcrop2015-2025.xlsx")
-totyieldton_county <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-jordbruksverket-totyieldtonxcountyxcrop2015-2025.xlsx")
-areaha_county <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-jordbruksverket-areahaxcountyxcrop2015-2025.xlsx")
-nbfarm_county <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-jordbruksverket-nbfarmxcountyxcrop2015-2025.xlsx")
-
-## Production area level
+## Raw data
 totyieldton_prodarea <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-jordbruksverket-totyieldtonxprodareaxcrop2021-2025.xlsx")
 areaha_prodarea <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-jordbruksverket-areahaxprodareaxcrop2021-2025.xlsx")
 nbfarm_prodarea <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-jordbruksverket-nbfarmxprodareaxcrop2021-2025.xlsx")
+price <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-jordbruksverket-cropxprice2015-2025.xlsx")
 
-## Active substances
-# pesticideton_product <- read_excel(path = )
+# Data cleaning
 
-#### PRELIMINARY DATA CLEANING EXCEL ####
-
+## Primary Excel cleaning
 # removal two first head rows and meta data
 # removal "." and ".." for NAs
 # expand county and cropType cells over whole associated cell range
 
-#### TARGET CROPS ####
-
-# Data cleaning
+## Crop variable
+price <- price |> 
+  mutate(cropType = gsub(", kr/100 kg", "", cropType))
 
 ## New "year" variable
 
-### County level
-# yieldha_county <- yieldha_county |> 
-#   pivot_longer(
-#     cols = c(-county, -cropType),
-#     names_to = "year",
-#     values_to = "yieldHectarKgHa"
-#   )
-# totyieldton_county <- totyieldton_county |> 
-#   pivot_longer(
-#     cols = c(-county, -cropType),
-#     names_to = "year",
-#     values_to = "totalYieldTon"
-#   )
-# areaha_county <- areaha_county |> 
-#   pivot_longer(
-#     cols = c(-county, -cropType),
-#     names_to = "year",
-#     values_to = "areaHa"
-#   )
-# nbfarm_county <- nbfarm_county |> 
-#   pivot_longer(
-#     cols = c(-county, -cropType),
-#     names_to = "year",
-#     values_to = "numberFarms"
-#   )
-
-### Production area level
-totyieldton_prodarea <- totyieldton_prodarea |> 
+### Yield
+totyieldton <- totyieldton_prodarea |> 
   pivot_longer(
     cols = c(-productionArea, -cropType),
     names_to = "year",
     values_to = "totalYieldTon"
   )
-areaha_prodarea <- areaha_prodarea |> 
+
+### Area
+areaha <- areaha_prodarea |> 
   pivot_longer(
     cols = c(-productionArea, -cropType),
     names_to = "year",
     values_to = "areaHa"
   )
-nbfarm_prodarea <- nbfarm_prodarea |> 
+
+### Farm
+nbfarm <- nbfarm_prodarea |> 
   pivot_longer(
     cols = c(-productionArea, -cropType),
     names_to = "year",
     values_to = "numberFarms"
   )
 
+### Price
+price <- price |> 
+  pivot_longer(
+    cols = c(-cropType),
+    names_to = "year",
+    values_to = "priceKr100Kg"
+  )
+
 ## Dataset
-
-### County level
-# crop_county <- purrr::reduce(list(
-#   yieldha_county,
-#   totyieldton_county,
-#   areaha_county,
-#   nbfarm_county
-# ), dplyr::left_join)
-
-### Production area
-crop_prodarea <- purrr::reduce(list(
-  totyieldton_prodarea,
-  areaha_prodarea,
-  nbfarm_prodarea
+crop <- purrr::reduce(list(
+  totyieldton,
+  areaha,
+  nbfarm
 ), dplyr::left_join)
 
 ### Crop list
-croplist <- unique(crop_prodarea$cropType)
+croplist <- unique(crop$cropType)
 
 # Variable distribution
 
+## Line graph
+
+### crop x price
+lineplot_price <- price |> 
+  ggplot(
+    aes(x = year, y = priceKr100Kg, group = cropType)
+  ) +
+  geom_line()
+lineplot_price
+
 ## Crop types without farm number & area data
-yieldonly <- crop_prodarea |> 
+yieldonly <- crop |> 
   group_by(cropType) |> 
   summarise(
     numberFarms = sum(numberFarms, na.rm = TRUE)
@@ -127,20 +106,7 @@ yieldonly <- crop_prodarea |>
 unique(yieldonly$cropType)
 
 ## Summarise at national-level for 2025
-
-### County level
-# crop_county_natio <- crop_county |>
-#   filter(year == "2025") |> 
-#   group_by(cropType) |>
-#   summarise(
-#     yieldHectarKgHa = sum(yieldHectarKgHa, na.rm = TRUE),
-#     totalYieldTon = sum(totalYieldTon, na.rm = TRUE),
-#     areaHa = sum(areaHa, na.rm = TRUE),
-#     numberFarms = sum(numberFarms, na.rm = TRUE)
-#   )
-
-### Production area level
-crop_prodarea_natio <- crop_prodarea |>
+crop_natio <- crop |>
   # selection only common crop types between all variables
   filter(numberFarms > 0) |> 
   # selection only 2025
@@ -151,6 +117,9 @@ crop_prodarea_natio <- crop_prodarea |>
     areaHa = sum(areaHa, na.rm = TRUE),
     numberFarms = sum(numberFarms, na.rm = TRUE)
   )
+
+## Left-join with crop price for 2025 only
+# crop_natio <- full_join(crop_natio, subset(filter(price, year == "2025"), select = -c(year)))
 
 ## Barplot
 bardistri <- function(data) {
@@ -171,28 +140,36 @@ bardistri <- function(data) {
   distriplot  
 }
 
-## County level
-
-# ### Yield Ha
-# plot_yieldha_countynatio <- bardistri(crop_county_natio, cropType, yieldHectarKgHa)
-# ### Total yield ton
-# plot_totyieldton_countynatio <- bardistri(crop_county_natio, cropType, totalYieldTon)
-# ### Area Ha
-# plot_areaha_countynatio <- bardistri(crop_county_natio, cropType, areaHa)
-# ### Number farms
-# plot_nbfarm_countynatio <- bardistri(crop_county_natio, cropType, numberFarms)
-
 ## Production area level
 
+### cropType x price
+barplot_price_2025 <- price |> 
+  filter(year == "2025") |> 
+  mutate(cropType = fct_reorder(cropType, desc(priceKr100Kg))) |> 
+  ggplot(
+    aes(x = cropType, y = priceKr100Kg)
+  ) +
+  geom_bar(
+    stat = "identity"
+  ) +
+  theme(
+    panel.background = element_blank(),
+    panel.grid.major = element_line(colour = "grey"),
+    axis.text = element_text(
+      angle = 90
+    )
+  )
+barplot_price_2025
+
 ### Total yield ton - more crop types than for farm & area
-totyieldton_prodarea_2025 <- totyieldton_prodarea |> 
+totyieldton_2025 <- totyieldton |> 
   filter(year == "2025") |> 
   group_by(cropType) |>
   summarise(
     totalYieldTon = sum(totalYieldTon, na.rm = TRUE),
   )
 
-plot_totyield_natio <- totyieldton_prodarea_2025 |> 
+plot_totyield_natio <- totyieldton_2025 |> 
   mutate(cropType = fct_reorder(cropType, desc(totalYieldTon))) |> 
   ggplot(
     aes(x = cropType, y = totalYieldTon)
@@ -210,7 +187,7 @@ plot_totyield_natio <- totyieldton_prodarea_2025 |>
 plot_totyield_natio
 
 ### Area Ha
-plot_area_natio <- crop_prodarea_natio |> 
+plot_area_natio <- crop_natio |> 
   mutate(cropType = fct_reorder(cropType, desc(areaHa))) |> 
   ggplot(
     aes(x = cropType, y = areaHa)
@@ -228,7 +205,7 @@ plot_area_natio <- crop_prodarea_natio |>
 plot_area_natio
 
 ### Number farms
-plot_nbfarm_natio <- crop_prodarea_natio |> 
+plot_nbfarm_natio <- crop_natio |> 
   mutate(cropType = fct_reorder(cropType, desc(numberFarms))) |> 
   ggplot(
     aes(x = cropType, y = numberFarms)
@@ -246,7 +223,7 @@ plot_nbfarm_natio <- crop_prodarea_natio |>
 plot_nbfarm_natio
 
 ### All grouped
-plot_areayieldfarm_natio <- crop_prodarea_natio |> 
+plot_areayieldfarm_natio <- crop_natio |> 
   mutate(
   totalYieldTon = totalYieldTon/10,
   numberFarms = numberFarms*10
@@ -278,12 +255,12 @@ ggsave("outputs/exploratory/area+yield+farm.png", plot = get_last_plot(), width 
 ## Scatterplot
 
 ### farm x area
-plot_areaxfarm <- crop_prodarea_natio |> 
+plot_areaxfarm <- crop_natio |> 
   ggplot(
     aes(x = areaHa, y = numberFarms)
   ) +
   geom_text(
-    label = crop_prodarea_natio$cropType
+    label = crop_natio$cropType
   ) +
   theme(
     panel.background = element_blank(),
@@ -293,12 +270,12 @@ plot_areaxfarm
 ggsave("outputs/exploratory/areaxfarm.png", plot = get_last_plot(), width = 30, height = 20, units = "cm")
 
 ### farm x yield
-plot_yieldxfarm <- crop_prodarea_natio |> 
+plot_yieldxfarm <- crop_natio |> 
   ggplot(
     aes(x = totalYieldTon, y = numberFarms)
   ) +
   geom_text(
-    label = crop_prodarea_natio$cropType
+    label = crop_natio$cropType
   ) +
   theme(
     panel.background = element_blank(),
@@ -308,12 +285,12 @@ plot_yieldxfarm
 ggsave("outputs/exploratory/farmxyield.png", plot = get_last_plot(), width = 30, height = 20, units = "cm")
 
 ### yield x area
-plot_areaxyield <- crop_prodarea_natio |> 
+plot_areaxyield <- crop_natio |> 
   ggplot(
     aes(x = areaHa, y = totalYieldTon)
   ) +
   geom_text(
-    label = crop_prodarea_natio$cropType
+    label = crop_natio$cropType
   ) +
   theme(
     panel.background = element_blank(),
@@ -323,7 +300,18 @@ plot_areaxyield
 ggsave("outputs/exploratory/areaxyield.png", plot = get_last_plot(), width = 30, height = 20, units = "cm")
 
 
-#### PEST INCIDENCE NETWORK ####
+#### PEST RISK ####
+
+## Packages
+library(tidyverse) # R language
+library(dplyr) # Formatting
+library(janitor) # Data cleaning
+library(readxl) # Read xl files
+library(purrr) # Merge tables
+library(ggplot2) # Graphical representation
+library(forcats) # Plot reorder
+
+# Pest-crop network
 
 ## Network packages
 library(igraph) # network graph
@@ -484,3 +472,59 @@ fungixnoncereal_plot <- plot(fungixnoncereal_network, layout = layout.circle, ve
 # #### Plot
 # plot(pestxcrop_network, layout = layout.circle)
 
+# Pest incidence
+
+## API file reading package
+library(httr)
+library(jsonlite)
+
+## API parameters
+url <- "https://api.jordbruksverket.se/rest/povapi/skadegorare"
+fran <- "2010-01-01"
+till <- "2026-12-31"
+params <- list(q = paste(fran, till, sep = ","))
+
+
+#### TREATMENT RISK ####
+
+## Packages
+library(tidyverse) # R language
+library(dplyr) # Formatting
+library(janitor) # Data cleaning
+library(readxl) # Read xl files
+library(purrr) # Merge tables
+library(ggplot2) # Graphical representation
+library(forcats) # Plot reorder
+
+# Substances threatened by EU regulation
+
+## Data
+candidatesub <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-eupesticidedatabase-candidatesubstitutionapproved2026.xlsx")
+# expired2028 <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-eupesticidedatabase-expiredapproval2028.xlsx")
+approvedse <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-eupesticidedatabase-approvedsweden2026.xlsx")
+chemlist_se <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-treatmentpestassociation.xlsx")
+
+## Joined dataset
+targetchem <- full_join(candidatesub, approvedse)
+
+## Chemical list from Jordbruksverket
+### Swedish name list
+
+## Swedish name replacement
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
