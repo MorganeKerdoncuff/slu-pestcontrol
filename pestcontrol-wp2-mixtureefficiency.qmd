@@ -17,7 +17,6 @@ format: pdf
 
 - cabbage stem flea beetle *Psylliodes chrysocephala*
 - pollen beetle *Brassicogethes aeneus*
-- blue stem weevil *Ceutorhynchus sulcicollis*
 - cabbage seed weevil *Ceutorhynchus obstrictus*
 - brassica pod midge *Dasineura brassicae*
 
@@ -37,6 +36,16 @@ format: pdf
 - larvae count from cabbage beetle 
 - pod damage from weevils & midges
 - podless stalks from pollen beetle -> needs more research
+
+### Farmer interview
+
+- Factors that can affect the treatments &/or comparability across fields
+  - field size
+  - pest control plan/treatments applied during the year
+  - cover crop type, if applicable
+  - tillage intensity ?
+- Questions which can inform on the suitability/relevance of the use of Exevance for the farmer
+  - 
 
 # Results
 
