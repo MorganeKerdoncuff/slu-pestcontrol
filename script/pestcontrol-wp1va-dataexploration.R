@@ -81,6 +81,10 @@ crop <- purrr::reduce(list(
   nbfarm
 ), dplyr::left_join)
 
+## Rank variables
+crop <- crop |> 
+  arrange(totyieldton, areaha, nbfarm)
+
 ### Crop list
 croplist <- unique(crop$cropType)
 
@@ -495,6 +499,7 @@ library(readxl) # Read xl files
 library(purrr) # Merge tables
 library(ggplot2) # Graphical representation
 library(forcats) # Plot reorder
+library(lubridate) # Standard date
 
 # Substances threatened by EU regulation
 
@@ -505,19 +510,43 @@ approvedse <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-eupesticide
 chemlist_se <- read_excel(path = "data/rawdata/slupesticidefree-wp1va-treatmentpestassociation.xlsx")
 
 ## Joined dataset
-targetchem <- full_join(candidatesub, approvedse)
+chemlist_eu <- full_join(candidatesub, approvedse)
 
-## Chemical list from Jordbruksverket
-### Swedish name list
+## Data cleaning
+### Low case variable name
+chemlist_eu <- chemlist_eu |> 
+  clean_names() |> 
+  mutate_if(is.character, tolower)
+### Common variable name
+names(chemlist_se) <- gsub("treatment", "substance", names(chemlist_se))
+### Chemical substances only
+unique(chemlist_se$substance)
+chemlist_se <- chemlist_se |> 
+  filter(
+    substance != "none" & 
+      substance != "quarantine" & 
+      substance != "seed treatment" & 
+      substance != "pseudomonas sp strain DSMZ13134" &
+      substance != "bacillus amyloliquefaciens str.qst713" &
+      substance != "fatty acids unsaturated potassium salts"
+  )
 
-## Swedish name replacement
+## Jordbruksverket chem list
+substance_se <- chemlist_se |> 
+  group_by(substance) |> 
+  summarise()
 
-  
+## Target substances
+targetchem <- filter(chemlist_eu, substance %in% substance_se$substance)
+targetchem <- left_join(substance_se, targetchem)
+targetchem <- subset(targetchem, select = c(substance, expiration_of_approval, candidate_for_substitution, classification_reg_1272_2008))
 
+## Standard date
+targetchem$expiration_of_approval <- as.POSIXct(targetchem$expiration_of_approval, format = "%d/%m/%Y")
 
-
-
-
+## Ranking
+targetchem <- targetchem |> 
+  arrange(candidate_for_substitution, expiration_of_approval, classification_reg_1272_2008)
 
 
 
